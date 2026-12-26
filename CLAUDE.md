@@ -8,12 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- `npm test`: ESLint and the type check (`npm run lint`), then all tests (`npm run test:unit`, which builds and runs `node --import tsx --test test/*.test.ts`).
+- `npm test`: ESLint and the type check (`npm run lint`), then the build, then all tests (`npm run test:unit`, which is `node --import tsx --test test/*.test.ts` and does not build; `test/package.test.ts` needs an up to date `dist/`).
 - `npm run build`: `scripts/build.js` compiles `src/` with `tsconfig.esm.json` and `tsconfig.cjs.json` and rewrites the CommonJS modules that only have a default export so that `require()` returns the function or object itself (`require('imap-handler/lib/parser')` is the parser). `dist/` is gitignored, `prepare` builds it on install and publish.
 - `npm run test:bun`, `npm run test:deno`: the same tests under Bun and Deno (CI runs both on their latest release).
 - Single test file: `node --import tsx --test test/parser.test.ts`. Single test case: add `--test-name-pattern="<test name>"`.
 - `npm run lint`, `npm run format` / `npm run format:check` (Prettier: single quotes, 4 spaces, 160 columns). CI fails on unformatted files. `npm install` sets `core.hooksPath` to `.githooks`, whose pre-commit hook runs Prettier on staged files.
-- `npm run update`: refresh all dev dependencies to latest (`ncu -u`, config in `.ncurc.js`). Versions are pinned exactly.
+- `npm run update`: refresh all dev dependencies to latest (`ncu -u`, config in `.ncurc.cjs`, which keeps `@types/node` on 20.x and `typescript` on 6.x). Versions are pinned exactly.
 
 ESLint (`eslint.config.js`, with typescript-eslint) enforces `const`/`let` (no `var`), arrow callbacks, one declaration per statement and `===`.
 
@@ -30,7 +30,7 @@ Releases are automated with release-please: use Conventional Commit messages (`f
 
 ## Architecture
 
-- `src/parser.ts`: `ParserInstance` reads the tag, the command (joining `options.multiWords` such as `UID FETCH` into one command) and hands the rest to `TokenParser`, a character-by-character state machine that builds a node tree and then walks it into the plain `attributes` array returned to the caller, with upper-cased types (`ATOM`, `STRING`, `LITERAL`, `LITERAL8`, `SEQUENCE`, `LIST`, `SECTION`, `PARTIAL`). Options: `allowUntagged`, `allowSection`, `multiWords`, `literalPlus`, `literal8` (accept `~{n}`), `utf8` (accept UTF-8 in quoted strings). The default is strict RFC 3501 grammar, extensions are opt-in.
+- `src/parser.ts`: `ParserInstance` reads the tag, the command (joining `options.multiWords` such as `UID FETCH` into one command) and hands the rest to `TokenParser`, a character-by-character state machine that builds a node tree and then walks it into the plain `attributes` array returned to the caller, with upper-cased types (`ATOM`, `STRING`, `LITERAL`, `LITERAL8`, `SEQUENCE`, `LIST`, `SECTION`, `PARTIAL`). Options: `allowUntagged`, `allowSection`, `multiWords`, `literalPlus`, `literal8` (accept `~{n}`), `number64` (literal sizes and partial ranges up to `Number.MAX_SAFE_INTEGER` instead of 32 bits), `utf8` (accept UTF-8 in quoted strings). The default is strict RFC 3501 grammar, extensions are opt-in.
 - `src/compiler.ts`: the inverse, turns `{ tag, command, attributes }` back into an IMAP string, choosing quoting or literals per value. It also accepts `TEXT` nodes (written unquoted), which the parser never produces, and `LITERAL8` nodes. The optional second argument `{ utf8: true }` quotes valid UTF-8 values instead of writing literals.
 - `src/formal.ts`: RFC 3501 character classes (`ATOM-CHAR`, `DIGIT`, ...) used by both, memoized on first call, plus a `verify` helper.
 
